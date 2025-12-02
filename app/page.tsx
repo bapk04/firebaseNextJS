@@ -1,65 +1,121 @@
-import Image from "next/image";
+/* eslint-disable @next/next/no-img-element */
+// app/page.tsx
+'use client';
 
-export default function Home() {
+import React, { useEffect, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
+import { useAuth } from '../lib/AuthContext';
+import { signOut, User } from 'firebase/auth'; 
+// Không cần import DocumentData nữa vì không sử dụng local state
+import { doc, setDoc, getDoc } from "firebase/firestore";
+
+const HomePage: React.FC = () => {
+ const { user, loading, auth, db } = useAuth();
+ const router = useRouter();
+
+ // 1. Hàm kiểm tra và tạo tài liệu người dùng trong Firestore
+ const checkAndSetUserDoc = useCallback(async (currentUser: User) => {
+  // Đảm bảo người dùng và db tồn tại
+  if (!currentUser || !db) return; 
+
+  // Lấy tham chiếu đến document với ID là UID của người dùng
+  // Đường dẫn: /users/{uid}
+  const userRef = doc(db, "users", currentUser.uid);
+
+  try {
+   const docSnap = await getDoc(userRef);
+
+   // Nếu tài liệu chưa tồn tại, hãy tạo mới
+   if (!docSnap.exists()) {
+    console.log("Hồ sơ Firestore chưa tồn tại. Đang tạo mới...");
+    await setDoc(userRef, {
+     uid: currentUser.uid,
+     email: currentUser.email,
+     // Sử dụng email làm tên hiển thị nếu displayName null
+     displayName: currentUser.displayName || currentUser.email || 'Người dùng mới',
+     photoURL: currentUser.photoURL || null,
+     role: 'user', // Gán vai trò mặc định
+     createdAt: new Date().toISOString(),
+    });
+    console.log("Hồ sơ Firestore đã được tạo thành công.");
+   } else {
+    console.log("Hồ sơ Firestore đã tồn tại.");
+   }
+  } catch (error) {
+   console.error("Lỗi khi kiểm tra/tạo hồ sơ Firestore:", error);
+  }
+ }, [db]);
+
+ // 2. Bảo vệ route và gọi hàm kiểm tra hồ sơ
+ useEffect(() => {
+  if (!loading) {
+   if (!user) {
+    // Chuyển hướng người dùng chưa đăng nhập
+    router.replace('/auth'); 
+   } else {
+    // Người dùng đã đăng nhập, tiến hành kiểm tra hồ sơ Firestore
+    // Việc này chạy ngầm và không cần phải chờ kết quả để render
+    checkAndSetUserDoc(user);
+   }
+  }
+ }, [user, loading, router, checkAndSetUserDoc]);
+
+ // 3. Xử lý Đăng xuất
+ const handleSignOut = async () => {
+  try {
+   await signOut(auth);
+  } catch (error) {
+   console.error("Lỗi đăng xuất:", error);
+   // Thay thế alert bằng log hoặc UI notification tùy chỉnh
+   console.error("Đăng xuất thất bại. Vui lòng thử lại.");
+  }
+ };
+
+ // 4. Hiển thị trạng thái tải hoặc chuyển hướng
+ if (loading || !user) {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+   <div className="flex items-center justify-center h-screen bg-gray-50">
+    <p className="text-lg text-gray-600 animate-pulse">Đang kiểm tra trạng thái và hồ sơ...</p>
+   </div>
   );
-}
+ }
+
+ // 5. Nội dung Trang chủ (Chỉ sử dụng dữ liệu từ đối tượng user)
+ return (
+  <div className="flex flex-col items-center justify-center min-h-screen bg-gray-50 p-4">
+   <div className="p-10 bg-white shadow-2xl rounded-xl max-w-lg w-full text-center border border-green-100">
+    
+    {/* Hiển thị tên dựa trên displayName hoặc email từ Firebase Auth */}
+    <h1 className="text-4xl font-extrabold mb-4 text-green-700">
+            🎉 Chào mừng, {user.displayName || user.email || 'Người dùng'}!
+        </h1>
+    
+    <p className="text-gray-600 mb-6">Bạn đã đăng nhập thành công. Hồ sơ Firestore đang được quản lý .</p>
+
+    <div className="mb-8 p-4 bg-blue-50 rounded-lg border border-blue-200 text-left">
+     <p className="text-sm font-semibold text-blue-800 mb-2">Thông tin người dùng Auth:</p>
+     <ul className="text-sm text-gray-700 space-y-1">
+      <li><span className="font-medium">UID:</span> {user.uid}</li>
+      {user.email && <li><span className="font-medium">Email:</span> {user.email}</li>}
+      <li><span className="font-medium">Trạng thái Firestore:</span> <span className="text-green-600 font-bold">Đã khởi tạo </span></li>
+      {user.photoURL && 
+       <li className="flex items-center justify-center sm:justify-start">
+        <span className="font-medium mr-2">Ảnh đại diện:</span> 
+        <img src={user.photoURL} alt="Avatar" className="w-8 h-8 rounded-full border border-gray-300" />
+       </li>
+      }
+     </ul>
+    </div>
+    
+    <button
+     onClick={handleSignOut}
+     className="w-full flex items-center justify-center space-x-2 px-6 py-3 bg-red-600 text-white font-semibold rounded-lg shadow-md hover:bg-red-700 transition duration-200"
+    >
+     Đăng Xuất
+    </button>
+   </div>
+  </div>
+ );
+};
+
+export default HomePage;
